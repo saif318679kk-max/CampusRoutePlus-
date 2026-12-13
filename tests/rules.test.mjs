@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {validateReport,validateReview,validateAssignment,isCoordinator,validateBusDetails,validateGpsPosition,validateBusSchedule} from '../lib/rules.mjs';
+const report = {category:'Blocked path',detail:'A fallen tree blocks the path.',pathExists:true,alreadyOpen:false};
+test('valid report is accepted',()=>assert.equal(validateReport(report),null));
+test('a duplicate open report is rejected',()=>assert.match(validateReport({...report,alreadyOpen:true}),/already/));
+test('a report for an unknown path is rejected',()=>assert.match(validateReport({...report,pathExists:false}),/valid path/));
+test('report detail with seven characters is rejected',()=>assert.ok(validateReport({...report,detail:'1234567'})));
+test('report detail with eight characters is accepted',()=>assert.equal(validateReport({...report,detail:'12345678'}),null));
+test('report detail over 500 characters is rejected',()=>assert.ok(validateReport({...report,detail:'x'.repeat(501)})));
+test('valid review and blocked path is accepted',()=>assert.equal(validateReview({resolution:'Closed for repairs',pathStatus:'blocked'}),null));
+test('valid review and open path is accepted',()=>assert.equal(validateReview({resolution:'Path is now open',pathStatus:'open'}),null));
+test('review with seven characters is rejected',()=>assert.ok(validateReview({resolution:'1234567',pathStatus:'open'})));
+test('review with eight characters is accepted',()=>assert.equal(validateReview({resolution:'12345678',pathStatus:'open'}),null));
+test('unknown path state is rejected',()=>assert.ok(validateReview({resolution:'Path is now open',pathStatus:'unknown'})));
+test('coordinator may manage assignments',()=>assert.equal(isCoordinator('coordinator'),true));
+test('student may not manage assignments',()=>assert.equal(isCoordinator('student'),false));
+const bus={number:'UOG-101',driver:'Demo driver',phone:'',departure:'08:00',effectiveDate:'2026-11-17'};
+test('valid bus assignment is accepted',()=>assert.equal(validateAssignment(bus),null));
+test('impossible time is rejected',()=>assert.ok(validateAssignment({...bus,departure:'29:90'})));
+test('impossible date is rejected',()=>assert.ok(validateAssignment({...bus,effectiveDate:'2026-02-30'})));
+
+
+test('route and status accept a valid assignment',()=>assert.equal(validateBusDetails('Wazirabad → UOG','On route'),null));
+test('assignment rejects an empty route and unknown status',()=>{assert.ok(validateBusDetails('','On route'));assert.ok(validateBusDetails('City route','Flying'));});
+test('GPS accepts boundary and zero coordinates',()=>{assert.equal(validateGpsPosition(0,0),true);assert.equal(validateGpsPosition(-90,180),true);});
+test('GPS rejects invalid, out-of-range, and string coordinates',()=>{assert.equal(validateGpsPosition(91,74),false);assert.equal(validateGpsPosition(32,-181),false);assert.equal(validateGpsPosition('32',74),false);assert.equal(validateGpsPosition(NaN,0),false);});
+test('UP and DOWN schedules accept a confirmed map point',()=>{for(const direction of ['up','down'])assert.equal(validateBusSchedule({direction,shift:'morning',terminal:'Gujrat',terminalLatitude:32.57,terminalLongitude:74.07}),null)});
+test('legacy assignments may remain uncategorized and without a point',()=>assert.equal(validateBusSchedule({direction:'unspecified',shift:'unspecified',terminal:'',terminalLatitude:null,terminalLongitude:null}),null));
+test('schedule rejects invalid direction, shift and incomplete coordinates',()=>{const value={direction:'up',shift:'evening',terminal:'Gujrat',terminalLatitude:32.57,terminalLongitude:74.07};assert.ok(validateBusSchedule({...value,direction:'sideways'}));assert.ok(validateBusSchedule({...value,shift:'invalid'}));assert.ok(validateBusSchedule({...value,terminalLatitude:null}));assert.ok(validateBusSchedule({...value,terminalLatitude:200}));});

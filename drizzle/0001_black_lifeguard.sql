@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `one_open_report_per_path_reporter` ON `reports` (`path_id`,`reporter`) WHERE "reports"."status" = 'open';
